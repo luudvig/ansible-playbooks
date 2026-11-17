@@ -1,0 +1,4 @@
+# /boot/config-user.txt
+arm_freq=2000
+gpu_freq=750
+over_voltage=6
