@@ -87,6 +87,21 @@
           dest: /etc/systemd/logind.conf.d/handle_lid_switch.conf
           become: yes
         - content: |
+            [Unit]
+            After=local-fs.target
+
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/bin/find /media -maxdepth 1 -type d -exec sh -c "mountpoint -q '{}' && test -f '{}-async/del.txt' && xargs -I [] rm -frv '{}/[]' < '{}-async/del.txt'" \;
+
+            [Install]
+            WantedBy=multi-user.target
+          dest: /etc/systemd/system/media-del.service
+          become: yes
+        - content: |
+            [Unit]
+            After=media-del.service
+
             [Service]
             Type=oneshot
             ExecStart=/usr/bin/find /media -maxdepth 1 -type d -exec sh -c "mountpoint -q '{}' && test -d '{}-async/in' && rsync -r --remove-source-files -v '{}-async/in/' '{}/'" \;
@@ -185,6 +200,9 @@
         - name: fwupd-refresh.timer
           enabled: no
           become: yes
+        - name: media-del.service
+          enabled: yes
+          become: yes
         - name: media-in.service
           enabled: yes
           become: yes
@@ -222,7 +240,7 @@
         path: /media/WESTERN8TB
         src: UUID=b8e13649-47d9-45f9-a2d0-b6d0f67bb81f
         fstype: ext4
-        opts: defaults,noatime,nofail
+        opts: defaults,noatime,nofail,x-systemd.before=local-fs.target
         passno: 2
         state: present
       become: yes
