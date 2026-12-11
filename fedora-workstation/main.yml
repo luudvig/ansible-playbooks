@@ -26,10 +26,13 @@
           src: ../Remote/newsboat.urls
           state: link
           force: yes
+        - path: "{{ ansible_facts.env.HOME }}/.var/app/io.mpv.Mpv/config/mpv"
+          state: directory
 
     - ansible.builtin.copy:
         content: "{{ item.content }}"
         dest: "{{ item.dest }}"
+        mode: "{{ item.mode | default(omit) }}"
       loop:
         - content: |
             [Unit]
@@ -57,9 +60,17 @@
             ExecStart=/usr/bin/rclone sync remote: %h/Remote
           dest: "{{ ansible_facts.env.HOME }}/.config/systemd/user/rcsync.service"
         - content: |
+            https://{{ git_user_name }}:{{ git_token }}@gist.github.com
+            https://{{ git_user_name }}:{{ git_token }}@github.com
+          dest: "{{ ansible_facts.env.HOME }}/.git-credentials"
+          mode: "600"
+        - content: |
             browser "firefox --new-tab %u > /dev/null 2>&1 &"
             reload-threads 3
           dest: "{{ ansible_facts.env.HOME }}/.newsboat/config"
+        - content: |
+            hwdec=auto
+          dest: "{{ ansible_facts.env.HOME }}/.var/app/io.mpv.Mpv/config/mpv/mpv.conf"
 
     - ansible.builtin.hostname:
         name: "{{ ansible_facts.product_version | split | first | lower }}"
@@ -69,8 +80,6 @@
         path: "{{ item.path }}"
         regexp: "{{ item.regexp | default(omit) }}"
         line: "{{ item.line }}"
-        mode: "{{ item.mode | default(omit) }}"
-        create: "{{ item.create | default(omit) }}"
       become: "{{ item.become | default(omit) }}"
       loop:
         - path: /etc/profile.d/sh.local
@@ -84,14 +93,6 @@
         - path: "{{ ansible_facts.env.HOME }}/.bashrc"
           regexp: ^export DOCKER_HOST=
           line: export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock
-        - path: "{{ ansible_facts.env.HOME }}/.git-credentials"
-          line: https://{{ git_user_name }}:{{ git_token }}@gist.github.com
-          mode: "600"
-          create: yes
-        - path: "{{ ansible_facts.env.HOME }}/.git-credentials"
-          line: https://{{ git_user_name }}:{{ git_token }}@github.com
-          mode: "600"
-          create: yes
 
     - ansible.builtin.shell:
         cmd: "gnome-extensions info {{ item.uuid }} | grep 'Enabled: {{ item.enabled }}' || gnome-extensions {{ 'enable' if item.enabled == 'Yes' else 'disable' }} {{ item.uuid }}"
@@ -173,6 +174,8 @@
           value: "true"
         - key: /org/gnome/settings-daemon/plugins/color/night-light-temperature
           value: "uint32 3700"
+        - key: /org/gnome/settings-daemon/plugins/power/idle-dim
+          value: "false"
         - key: /org/gnome/settings-daemon/plugins/power/power-button-action
           value: "'interactive'"
         - key: /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type
