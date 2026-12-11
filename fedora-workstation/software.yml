@@ -56,9 +56,9 @@
 - community.general.flatpak:
     name: "{{ item.name }}"
   loop:
+    - name: io.mpv.Mpv
     - name: org.gimp.GIMP
     - name: org.keepassxc.KeePassXC
-    - name: org.videolan.VLC
 
 - community.general.ini_file:
     path: /etc/fwupd/remotes.d/lvfs.conf
