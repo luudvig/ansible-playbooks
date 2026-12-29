@@ -1,9 +1,14 @@
 ---
 
 - ansible.builtin.get_url:
-    url: https://repository.mullvad.net/rpm/stable/mullvad.repo
-    dest: /etc/yum.repos.d/mullvad.repo
+    url: "{{ item.url }}"
+    dest: "{{ item.dest }}"
   become: yes
+  loop:
+    - url: https://repository.mullvad.net/rpm/stable/mullvad.repo
+      dest: /etc/yum.repos.d/mullvad.repo
+    - url: https://pkgs.tailscale.com/stable/fedora/tailscale.repo
+      dest: /etc/yum.repos.d/tailscale.repo
 
 - ansible.builtin.dnf:
     name: "{{ item.name }}"
@@ -18,6 +23,7 @@
     - name: mullvad-vpn
     - name: newsboat
     - name: rclone
+    - name: tailscale
     - name: vim-enhanced
     - name: virt-viewer
 

@@ -17,7 +17,11 @@
         src: "{{ item.src | default(omit) }}"
         state: "{{ item.state }}"
         force: "{{ item.force | default(omit) }}"
+      become: "{{ item.become | default(omit) }}"
       loop:
+        - path: "/etc/systemd/system/tailscaled.service.d"
+          state: directory
+          become: yes
         - path: "{{ ansible_facts.env.HOME }}/.config/systemd/user"
           state: directory
         - path: "{{ ansible_facts.env.HOME }}/.newsboat"
@@ -33,7 +37,13 @@
         content: "{{ item.content }}"
         dest: "{{ item.dest }}"
         mode: "{{ item.mode | default(omit) }}"
+      become: "{{ item.become | default(omit) }}"
       loop:
+        - content: |
+            [Service]
+            Environment=TS_NO_LOGS_NO_SUPPORT=true
+          dest: "/etc/systemd/system/tailscaled.service.d/override.conf"
+          become: yes
         - content: |
             [Unit]
             ConditionKernelCommandLine=bgreset
@@ -112,15 +122,23 @@
         name: "{{ item.name | default(omit) }}"
         daemon_reload: "{{ item.daemon_reload | default(omit) }}"
         enabled: "{{ item.enabled | default(omit) }}"
-        scope: user
+        scope: "{{ item.scope | default(omit) }}"
+      become: "{{ item.become | default(omit) }}"
       loop:
         - daemon_reload: yes
+          scope: user
         - name: bgreset.service
           enabled: yes
+          scope: user
         - name: delxulstore.service
           enabled: yes
+          scope: user
         - name: podman.socket
           enabled: yes
+          scope: user
+        - name: tailscaled.service
+          enabled: yes
+          become: yes
 
     - ansible.builtin.user:
         name: "{{ ansible_facts.user_id }}"
