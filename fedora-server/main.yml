@@ -15,10 +15,14 @@
       become: yes
       when: dnf_result.changed
 
-    - ansible.builtin.get_url:
-        url: https://repository.mullvad.net/rpm/stable/mullvad.repo
-        dest: /etc/yum.repos.d/mullvad.repo
-      become: yes
+    - ansible.builtin.set_fact:
+        exports_address: 192.168.0.{{ exports_host }}
+        hostname: "{{ ansible_facts.product_name | split | first | lower }}"
+        transmission_pass: "{{ ansible_password }}"
+
+    - ansible.builtin.command:
+        cmd: loginctl enable-linger acer
+        creates: /var/lib/systemd/linger/acer
 
     - ansible.builtin.dnf:
         name: "{{ item.name }}"
@@ -30,20 +34,6 @@
             - qemu-kvm-core
             - virt-install
         - name: dnf5-plugin-automatic
-        - name: mullvad-vpn
-
-    - ansible.builtin.command:
-        cmd: "{{ item.cmd }}"
-        creates: "{{ item.creates | default(omit) }}"
-      when: "'mullvad' not in item.cmd or mullvad_account | length > 0 and mullvad_relay | length > 0"
-      loop:
-        - cmd: loginctl enable-linger acer
-          creates: /var/lib/systemd/linger/acer
-        - cmd: mullvad account login {{ mullvad_account }}
-        - cmd: mullvad auto-connect set on
-        - cmd: mullvad lan set allow
-        - cmd: mullvad lockdown-mode set on
-        - cmd: mullvad relay set location {{ mullvad_relay }}
 
     - ansible.builtin.file:
         path: "{{ item.path }}"
@@ -53,13 +43,12 @@
         - path: /etc/systemd/logind.conf.d
           become: yes
         - path: "{{ ansible_facts.env.HOME }}/.config/containers/systemd"
+        - path: "{{ ansible_facts.env.HOME }}/downloads"
         - path: "{{ ansible_facts.env.HOME }}/share"
+        - path: "{{ ansible_facts.env.HOME }}/tailscale"
         - path: "{{ ansible_facts.env.HOME }}/transmission/config"
         - path: "{{ ansible_facts.env.HOME }}/transmission/downloads"
-
-    - ansible.builtin.set_fact:
-        exports_address: 192.168.0.{{ exports_host }}
-        transmission_pass: "{{ ansible_password }}"
+        - path: "{{ ansible_facts.env.HOME }}/wireguard"
 
     - ansible.builtin.copy:
         content: "{{ item.content }}"
@@ -150,25 +139,63 @@
         - content: |
             [Container]
             AutoUpdate=registry
-            Environment=TZ=Europe/Stockholm
-            Environment=USER=acer
-            Environment=PASS={{ transmission_pass | quote }}
-            Environment=WHITELIST=192.168.0.*
-            Image=docker.io/linuxserver/transmission:latest
-            PublishPort=9091:9091
-            UserNS=keep-id:uid=911,gid=911
-            Volume={{ ansible_facts.env.HOME }}/transmission/config:/config:Z
-            Volume={{ ansible_facts.env.HOME }}/transmission/downloads:/downloads:Z
+            Environment=TS_AUTH_ONCE=true
+            Environment=TS_EXTRA_ARGS=--advertise-exit-node
+            Environment=TS_HOSTNAME={{ hostname }}
+            Environment=TS_STATE_DIR=/var/lib/tailscale
+            Environment=TS_TAILSCALED_EXTRA_ARGS=--no-logs-no-support
+            Image=docker.io/tailscale/tailscale:stable
+            Network=host
+            Volume={{ ansible_facts.env.HOME }}/tailscale:/var/lib/tailscale:Z
 
             [Service]
             Restart=always
 
             [Install]
             WantedBy=default.target
+          dest: "{{ ansible_facts.env.HOME }}/.config/containers/systemd/tailscale.container"
+        - content: |
+            [Container]
+            AutoUpdate=registry
+            Environment=TZ=Europe/Stockholm
+            Environment=USER=acer
+            Environment=PASS={{ transmission_pass | quote }}
+            Environment=WHITELIST=192.168.0.*
+            Image=docker.io/linuxserver/transmission:latest
+            Network=wireguard.container
+            UserNS=keep-id:uid=911,gid=911
+            Volume={{ ansible_facts.env.HOME }}/transmission/config:/config:Z
+            Volume={{ ansible_facts.env.HOME }}/transmission/downloads:/downloads:Z
+
+            [Service]
+            ExecStop=/usr/bin/podman stop -i systemd-%N
+            Restart=always
+
+            [Install]
+            WantedBy=default.target
           dest: "{{ ansible_facts.env.HOME }}/.config/containers/systemd/transmission.container"
+        - content: |
+            [Container]
+            AddCapability=CAP_NET_ADMIN
+            AutoUpdate=registry
+            Environment=TZ=Europe/Stockholm
+            Image=docker.io/linuxserver/wireguard:latest
+            PublishPort=9091:9091
+            Sysctl=net.ipv4.conf.all.src_valid_mark=1
+            User=0:0
+            UserNS=keep-id:uid=911,gid=911
+            Volume={{ ansible_facts.env.HOME }}/wireguard:/config/wg_confs:Z
+
+            [Service]
+            ExecStartPost=/usr/bin/sleep 5
+            Restart=always
+
+            [Install]
+            WantedBy=default.target
+          dest: "{{ ansible_facts.env.HOME }}/.config/containers/systemd/wireguard.container"
 
     - ansible.builtin.hostname:
-        name: "{{ ansible_facts.product_name | split | first | lower }}"
+        name: "{{ hostname }}"
         use: systemd
       become: yes
 
@@ -185,8 +212,6 @@
         - path: "{{ ansible_facts.env.HOME }}/.bash_profile"
           regexp: ^export PROMPT_COLOR=
           line: export PROMPT_COLOR=34
-        - path: "{{ ansible_facts.env.HOME }}/.bash_profile"
-          line: curl https://am.i.mullvad.net/connected
 
     - ansible.builtin.systemd_service:
         name: "{{ item.name }}"
@@ -260,12 +285,4 @@
   vars_prompt:
     - name: exports_host
       prompt: Exports host [192.168.0.X]
-      private: no
-
-    - name: mullvad_account
-      prompt: Mullvad account
-      private: no
-
-    - name: mullvad_relay
-      prompt: Mullvad relay
       private: no
